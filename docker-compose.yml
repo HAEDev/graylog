@@ -1,0 +1,64 @@
+services:
+  mongo:
+    image: mongo:7
+    ports:
+      - "${LOCAL_MONGO_PORT:-27121}:27017"
+    volumes:
+      - mongo:/data/db
+    networks:
+      - graylog
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:7.13.4
+    environment:
+      - xpack.security.enabled=false
+      - http.host=0.0.0.0
+      - transport.host=localhost
+      - network.host=0.0.0.0
+      - "ES_JAVA_OPTS=-Dlog4j2.formatMsgNoLookups=true -Des.transport.cname_in_publish_address=true -Xms512m -Xmx512m"
+    ports:
+      - "${LOCAL_ELASTICSEARCH_PORT:-9205}:9200"
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    networks:
+      - graylog
+
+  graylog:
+    image: graylog/graylog:6.2.9
+    ports:
+      - "${LOCAL_GRAYLOG_PORT:-9090}:9000"
+      - "${LOCAL_GRAYLOG_LOG_PORT:-1514}:1514/UDP"
+      - "${LOCAL_GRAYLOG_GELF_PORT:-12201}:12201/UDP"
+    networks:
+      - graylog
+    environment:
+      - GRAYLOG_ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+      - GRAYLOG_ELASTICSEARCH_SHIELD_ENABLED=true
+      - GRAYLOG_PASSWORD_SECRET=$GRAYLOG_PASSWORD_SECRET
+      - GRAYLOG_ROOT_PASSWORD_SHA2=$GRAYLOG_ROOT_PASSWORD_SHA2
+      - GRAYLOG_WEB_ENDPOINT_URI=$GRAYLOG_WEB_ENDPOINT_URI
+    depends_on:
+      - mongo
+      - elasticsearch
+    entrypoint: /usr/bin/tini -- wait-for-it elasticsearch:9200 --  /docker-entrypoint.sh
+    volumes:
+      - graylog_data:/usr/share/graylog/data
+    #  - ./build/graylog/config:/usr/share/graylog/data/config
+    # https://raw.githubusercontent.com/Graylog2/graylog-docker/5.2/config/graylog.conf
+    # https://raw.githubusercontent.com/Graylog2/graylog-docker/5.2/config/log4j2.xml
+
+volumes:
+  mongo:
+    driver: local
+  elasticsearch_data:
+    driver: local
+  graylog_data:
+    driver: local
+
+networks:
+  graylog:
+    driver: bridge
